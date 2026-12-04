@@ -1,0 +1,88 @@
+name: Build plugin DLLs
+
+on:
+  push:
+    branches: ["arena/bfdf37e0-civil-tool"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download AutoCAD 2024 reference assemblies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $commit = "d7131af54691e6cf3a3d35065f2febbf79512eff"
+          $base = "https://raw.githubusercontent.com/sixpeople1207/cadplugin/$commit/PipeInfo/bin"
+          New-Item -ItemType Directory -Force -Path refs | Out-Null
+          $files = @(
+            @{ Url = "$base/x64/Debug/accoremgd.dll"; Out = "accoremgd.dll" },
+            @{ Url = "$base/x64/Debug/acdbmgd.dll";   Out = "acdbmgd.dll" },
+            @{ Url = "$base/x64/Debug/acmgd.dll";     Out = "acmgd.dll" },
+            @{ Url = "$base/Debug/AdWindows.dll";     Out = "AdWindows.dll" }
+          )
+          foreach ($f in $files) {
+            Write-Host "Downloading $($f.Out)..."
+            Invoke-WebRequest -Uri $f.Url -OutFile (Join-Path "refs" $f.Out) -UseBasicParsing
+            $item = Get-Item (Join-Path "refs" $f.Out)
+            if ($item.Length -lt 100000) { throw "Downloaded $($f.Out) is only $($item.Length) bytes." }
+            Write-Host "  OK $($item.Length) bytes"
+          }
+          Get-ChildItem refs | Format-Table Name, Length
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $autodesk = (Resolve-Path refs).Path
+          Write-Host "AutodeskDir=$autodesk"
+          dotnet --info
+          dotnet build src/RetainingWall/RetainingWall.csproj -c Release "-p:AutodeskDir=$autodesk" -v:n *>&1 |
+            Tee-Object -FilePath build.log
+          Write-Host "dotnet exit code: $LASTEXITCODE"
+          if ($LASTEXITCODE -ne 0) {
+            if (Test-Path build.log) {
+              $lines = Get-Content build.log
+              $errors = $lines | Where-Object { $_ -match 'error |Error CS|MSB[0-9]+' } | Select-Object -Last 40
+              if (-not $errors) { $errors = $lines | Select-Object -Last 40 }
+              foreach ($e in $errors) {
+                $safe = $e -replace '%','%25' -replace '\r','' -replace '\n',''
+                Write-Host "::error::$safe"
+              }
+              $md = "## Build failed`n`n" + (($errors | ForEach-Object { "- $_" }) -join "`n")
+              if ($env:GITHUB_STEP_SUMMARY) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $md }
+            }
+            exit $LASTEXITCODE
+          }
+
+      - name: Collect artifacts
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          if (Test-Path build.log) { Copy-Item build.log dist/build.log -Force }
+          $dll = Get-ChildItem -Path src/RetainingWall/bin -Recurse -Filter CivilRetainingWall.dll -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if ($dll) {
+            Copy-Item $dll.FullName dist/CivilRetainingWall.dll -Force
+            Get-Item dist/CivilRetainingWall.dll | Format-List FullName, Length
+          }
+          Get-ChildItem dist -ErrorAction SilentlyContinue | Format-Table Name, Length
+
+      - name: Commit DLL to branch
+        if: success()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/CivilRetainingWall.dll)) { throw "DLL missing from dist" }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          git add dist/CivilRetainingWall.dll
+          git commit -m "CI: publish CivilRetainingWall.dll [skip ci]" || Write-Host "No changes to commit"
+          git push origin HEAD:arena/bfdf37e0-civil-tool

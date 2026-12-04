@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
-using CivilSurface = Autodesk.Civil.DatabaseServices.Surface;
 
 namespace CivilRetainingWall
 {
@@ -58,17 +57,19 @@ namespace CivilRetainingWall
             WallStore.Write(db, tr, wall);
         }
 
-        private static CivilSurface GetSurface(Database db, Transaction tr, string handle, string label)
+        private static object GetSurface(Database db, Transaction tr, string handle, string label)
         {
             if (string.IsNullOrEmpty(handle)) return null;
+            if (!CivilSurfaceResolver.Available)
+                throw new InvalidOperationException("The " + label + " target requires Civil 3D, which is not loaded in this session.");
             var id = WallStore.Resolve(db, handle);
             if (id.IsNull || id.IsErased) throw new InvalidOperationException("The " + label + " target surface is missing or erased.");
-            var surface = tr.GetObject(id, OpenMode.ForRead) as CivilSurface;
-            if (surface == null) throw new InvalidOperationException("The " + label + " target is not a Civil 3D surface.");
+            var surface = tr.GetObject(id, OpenMode.ForRead);
+            if (!CivilSurfaceResolver.IsSurface(surface)) throw new InvalidOperationException("The " + label + " target is not a Civil 3D surface.");
             return surface;
         }
 
-        private static List<Station> GetStations(Curve curve, WallData wall, CivilSurface baseSurface, CivilSurface topSurface)
+        private static List<Station> GetStations(Curve curve, WallData wall, object baseSurface, object topSurface)
         {
             double length = curve.GetDistanceAtParameter(curve.EndParam);
             if (double.IsNaN(length) || double.IsInfinity(length) || length <= 1e-9) throw new InvalidOperationException("Baseline has zero or invalid length.");
@@ -117,9 +118,9 @@ namespace CivilRetainingWall
             return result;
         }
         private static bool IsFinite(double x) { return !double.IsNaN(x) && !double.IsInfinity(x); }
-        private static double Elevation(CivilSurface surface, Point3d p, double station, string label)
+        private static double Elevation(object surface, Point3d p, double station, string label)
         {
-            try { return surface.FindElevationAtXY(p.X, p.Y); }
+            try { return CivilSurfaceResolver.FindElevationAtXY(surface, p.X, p.Y); }
             catch (System.Exception ex)
             { throw new InvalidOperationException("Cannot sample " + label + " surface at station " + station.ToString("G6") + ". Check surface coverage.", ex); }
         }

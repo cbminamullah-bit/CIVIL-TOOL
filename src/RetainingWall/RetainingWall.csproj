@@ -1,24 +1,28 @@
-<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
-    <UseWPF>true</UseWPF>
     <LangVersion>7.3</LangVersion>
     <AssemblyName>CivilRetainingWall</AssemblyName>
     <RootNamespace>CivilRetainingWall</RootNamespace>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <PlatformTarget>x64</PlatformTarget>
-    <Civil3DDir Condition="'$(Civil3DDir)' == ''">C:\Program Files\Autodesk\AutoCAD 2024</Civil3DDir>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AutodeskDir Condition="'$(AutodeskDir)' == ''">$(MSBuildThisFileDirectory)refs</AutodeskDir>
+    <AutodeskDir Condition="!Exists('$(AutodeskDir)\acdbmgd.dll') And Exists('$(MSBuildThisFileDirectory)..\..\refs\acdbmgd.dll')">$(MSBuildThisFileDirectory)..\..\refs</AutodeskDir>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="AcCoreMgd"><HintPath>$(Civil3DDir)\AcCoreMgd.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="AcDbMgd"><HintPath>$(Civil3DDir)\AcDbMgd.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="AcMgd"><HintPath>$(Civil3DDir)\AcMgd.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="AdWindows"><HintPath>$(Civil3DDir)\AdWindows.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="AecBaseMgd"><HintPath>$(Civil3DDir)\ACA\AecBaseMgd.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="AeccDbMgd"><HintPath>$(Civil3DDir)\C3D\AeccDbMgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AcCoreMgd"><HintPath>$(AutodeskDir)\accoremgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AcDbMgd"><HintPath>$(AutodeskDir)\acdbmgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AcMgd"><HintPath>$(AutodeskDir)\acmgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AdWindows"><HintPath>$(AutodeskDir)\AdWindows.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
     <Reference Include="System.Web.Extensions" />
   </ItemGroup>
-  <Target Name="CheckAutodeskReferences" BeforeTargets="ResolveReferences" Condition="!Exists('$(Civil3DDir)\AcMgd.dll') Or !Exists('$(Civil3DDir)\C3D\AeccDbMgd.dll') Or !Exists('$(Civil3DDir)\ACA\AecBaseMgd.dll')">
-    <Error Text="Civil 3D 2024 assemblies not found. Set Civil3DDir to the AutoCAD 2024 installation directory (AcMgd.dll, C3D\AeccDbMgd.dll, ACA\AecBaseMgd.dll)." />
+  <Target Name="CheckAutodeskReferences" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(AutodeskDir)\acdbmgd.dll')" Text="AutoCAD 2024 reference assemblies not found in '$(AutodeskDir)'. Place accoremgd.dll, acdbmgd.dll, acmgd.dll and AdWindows.dll there, or pass /p:AutodeskDir=C:\Program Files\Autodesk\AutoCAD 2024" />
   </Target>
 </Project>

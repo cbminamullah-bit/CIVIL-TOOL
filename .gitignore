@@ -3,3 +3,7 @@
 **/obj/
 *.user
 *.suo
+src/RetainingWall/refs/
+dist/*
+!dist/CivilRetainingWall.dll
+refs/

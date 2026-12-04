@@ -4,7 +4,6 @@ using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Runtime;
-using CivilSurface = Autodesk.Civil.DatabaseServices.Surface;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
 [assembly: CommandClass(typeof(CivilRetainingWall.Commands))]
@@ -121,13 +120,19 @@ namespace CivilRetainingWall
         }
         private static string AskSurface(Editor ed, string label, string existing)
         {
+            if (!CivilSurfaceResolver.Available)
+            {
+                if (!string.IsNullOrEmpty(existing))
+                    ed.WriteMessage("\nCivil 3D is not loaded; the saved {0} surface target will be ignored.", label);
+                return null;
+            }
             var p = new PromptKeywordOptions("\n" + label + " target [Keep/Select/None] <Keep>: ");
             p.Keywords.Add("Keep"); p.Keywords.Add("Select"); p.Keywords.Add("None"); p.Keywords.Default = "Keep"; p.AllowNone = true;
             var r = ed.GetKeywords(p); if (r.Status == PromptStatus.None) return existing; Require(r.Status);
             if (r.StringResult == "None") return null;
             if (r.StringResult != "Select") return existing;
             var select = new PromptEntityOptions("\nSelect Civil 3D " + label + " surface: ");
-            select.SetRejectMessage("\nSelect a Civil 3D surface."); select.AddAllowedClass(typeof(CivilSurface), false);
+            select.SetRejectMessage("\nSelect a Civil 3D surface."); select.AddAllowedClass(CivilSurfaceResolver.SurfaceType, false);
             var picked = ed.GetEntity(select); Require(picked.Status);
             return picked.ObjectId.Handle.ToString();
         }
