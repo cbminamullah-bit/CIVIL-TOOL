@@ -46,8 +46,14 @@ jobs:
           Write-Host "dotnet exit code: $LASTEXITCODE"
           if ($LASTEXITCODE -ne 0) {
             if (Test-Path build.log) {
-              $log = Get-Content build.log -Raw
-              $md = "## Build failed`n`n``````n$log`n``````"
+              $lines = Get-Content build.log
+              $errors = $lines | Where-Object { $_ -match 'error |Error CS|MSB[0-9]+' } | Select-Object -Last 40
+              if (-not $errors) { $errors = $lines | Select-Object -Last 40 }
+              foreach ($e in $errors) {
+                $safe = $e -replace '%','%25' -replace '\r','' -replace '\n',''
+                Write-Host "::error::$safe"
+              }
+              $md = "## Build failed`n`n" + (($errors | ForEach-Object { "- $_" }) -join "`n")
               if ($env:GITHUB_STEP_SUMMARY) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $md }
             }
             exit $LASTEXITCODE
