@@ -44,7 +44,14 @@ jobs:
           dotnet build src/RetainingWall/RetainingWall.csproj -c Release "-p:AutodeskDir=$autodesk" -v:n *>&1 |
             Tee-Object -FilePath build.log
           Write-Host "dotnet exit code: $LASTEXITCODE"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) {
+            if (Test-Path build.log) {
+              $log = Get-Content build.log -Raw
+              $md = "## Build failed`n`n``````n$log`n``````"
+              if ($env:GITHUB_STEP_SUMMARY) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $md }
+            }
+            exit $LASTEXITCODE
+          }
 
       - name: Collect artifacts
         if: always()
