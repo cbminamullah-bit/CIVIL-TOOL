@@ -5,3 +5,4 @@
 *.suo
 src/RetainingWall/refs/
 dist/
+refs/

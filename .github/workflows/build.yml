@@ -18,7 +18,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $commit = "d7131af54691e6cf3a3d35065f2febbf79512eff"
           $base = "https://raw.githubusercontent.com/sixpeople1207/cadplugin/$commit/PipeInfo/bin"
-          New-Item -ItemType Directory -Force -Path src/RetainingWall/refs | Out-Null
+          New-Item -ItemType Directory -Force -Path refs | Out-Null
           $files = @(
             @{ Url = "$base/x64/Debug/accoremgd.dll"; Out = "accoremgd.dll" },
             @{ Url = "$base/x64/Debug/acdbmgd.dll";   Out = "acdbmgd.dll" },
@@ -27,22 +27,23 @@ jobs:
           )
           foreach ($f in $files) {
             Write-Host "Downloading $($f.Out)..."
-            Invoke-WebRequest -Uri $f.Url -OutFile (Join-Path "src/RetainingWall/refs" $f.Out) -UseBasicParsing
-            $item = Get-Item (Join-Path "src/RetainingWall/refs" $f.Out)
-            if ($item.Length -lt 100000) { throw "Downloaded $($f.Out) is only $($item.Length) bytes (likely an LFS pointer)." }
+            Invoke-WebRequest -Uri $f.Url -OutFile (Join-Path "refs" $f.Out) -UseBasicParsing
+            $item = Get-Item (Join-Path "refs" $f.Out)
+            if ($item.Length -lt 100000) { throw "Downloaded $($f.Out) is only $($item.Length) bytes." }
             Write-Host "  OK $($item.Length) bytes"
           }
+          Get-ChildItem refs | Format-Table Name, Length
 
       - name: Build
         shell: pwsh
         run: |
           $ErrorActionPreference = "Continue"
-          $autodesk = Join-Path $env:GITHUB_WORKSPACE "src/RetainingWall/refs"
-          dotnet build src/RetainingWall/RetainingWall.csproj `
-            -c Release `
-            -p:AutodeskDir="$autodesk" `
-            -p:PlatformTarget=x64 `
-            -v:n 2>&1 | Tee-Object -FilePath build.log
+          $autodesk = (Resolve-Path refs).Path
+          Write-Host "AutodeskDir=$autodesk"
+          dotnet --info
+          dotnet build src/RetainingWall/RetainingWall.csproj -c Release "-p:AutodeskDir=$autodesk" -v:n *>&1 |
+            Tee-Object -FilePath build.log
+          Write-Host "dotnet exit code: $LASTEXITCODE"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Collect artifacts
@@ -50,20 +51,19 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
+          if (Test-Path build.log) { Copy-Item build.log dist/build.log -Force }
           $dll = Get-ChildItem -Path src/RetainingWall/bin -Recurse -Filter CivilRetainingWall.dll -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending |
-            Select-Object -First 1
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if ($dll) {
             Copy-Item $dll.FullName dist/CivilRetainingWall.dll -Force
             Get-Item dist/CivilRetainingWall.dll | Format-List FullName, Length
-          } else {
-            Write-Host "DLL not found"
           }
-          if (Test-Path build.log) { Copy-Item build.log dist/build.log -Force }
+          Get-ChildItem dist -ErrorAction SilentlyContinue | Format-Table Name, Length
 
-      - name: Upload DLL
+      - name: Upload logs and DLL
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: CivilRetainingWall
           path: dist/
-          if-no-files-found: error
+          if-no-files-found: warn

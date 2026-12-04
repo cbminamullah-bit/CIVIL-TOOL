@@ -9,6 +9,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AutodeskDir Condition="'$(AutodeskDir)' == ''">$(MSBuildThisFileDirectory)refs</AutodeskDir>
+    <AutodeskDir Condition="!Exists('$(AutodeskDir)\acdbmgd.dll') And Exists('$(MSBuildThisFileDirectory)..\..\refs\acdbmgd.dll')">$(MSBuildThisFileDirectory)..\..\refs</AutodeskDir>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="AcCoreMgd"><HintPath>$(AutodeskDir)\accoremgd.dll</HintPath><Private>false</Private></Reference>
