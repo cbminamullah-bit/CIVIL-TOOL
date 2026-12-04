@@ -17,7 +17,9 @@
     <Reference Include="AcMgd"><HintPath>$(AutodeskDir)\acmgd.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="AdWindows"><HintPath>$(AutodeskDir)\AdWindows.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
     <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
     <Reference Include="System.Web.Extensions" />
   </ItemGroup>
   <Target Name="CheckAutodeskReferences" BeforeTargets="ResolveReferences">
