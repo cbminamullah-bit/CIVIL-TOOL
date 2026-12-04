@@ -73,10 +73,14 @@ jobs:
           }
           Get-ChildItem dist -ErrorAction SilentlyContinue | Format-Table Name, Length
 
-      - name: Upload logs and DLL
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: CivilRetainingWall
-          path: dist/
-          if-no-files-found: warn
+      - name: Commit DLL to branch
+        if: success()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/CivilRetainingWall.dll)) { throw "DLL missing from dist" }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          git add dist/CivilRetainingWall.dll
+          git commit -m "CI: publish CivilRetainingWall.dll [skip ci]" || Write-Host "No changes to commit"
+          git push origin HEAD:arena/bfdf37e0-civil-tool

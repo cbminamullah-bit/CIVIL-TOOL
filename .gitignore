@@ -4,5 +4,6 @@
 *.user
 *.suo
 src/RetainingWall/refs/
-dist/
+dist/*
+!dist/CivilRetainingWall.dll
 refs/
