@@ -1,0 +1,58 @@
+name: Build plugin DLLs
+
+on:
+  push:
+    branches: ["arena/bfdf37e0-civil-tool"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Download AutoCAD 2024 reference assemblies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $commit = "d7131af54691e6cf3a3d35065f2febbf79512eff"
+          $base = "https://raw.githubusercontent.com/sixpeople1207/cadplugin/$commit/PipeInfo/bin"
+          New-Item -ItemType Directory -Force -Path src/RetainingWall/refs | Out-Null
+          $files = @(
+            @{ Url = "$base/x64/Debug/accoremgd.dll"; Out = "accoremgd.dll" },
+            @{ Url = "$base/x64/Debug/acdbmgd.dll";   Out = "acdbmgd.dll" },
+            @{ Url = "$base/x64/Debug/acmgd.dll";     Out = "acmgd.dll" },
+            @{ Url = "$base/Debug/AdWindows.dll";     Out = "AdWindows.dll" }
+          )
+          foreach ($f in $files) {
+            Write-Host "Downloading $($f.Out)..."
+            Invoke-WebRequest -Uri $f.Url -OutFile (Join-Path "src/RetainingWall/refs" $f.Out) -UseBasicParsing
+            $item = Get-Item (Join-Path "src/RetainingWall/refs" $f.Out)
+            if ($item.Length -lt 100000) { throw "Downloaded $($f.Out) is only $($item.Length) bytes (likely an LFS pointer)." }
+            Write-Host "  OK $($item.Length) bytes"
+          }
+
+      - name: Build
+        run: msbuild src\RetainingWall\RetainingWall.csproj /p:Configuration=Release /p:Platform=x64 /p:AutodeskDir=%GITHUB_WORKSPACE%\src\RetainingWall\refs /restore /v:m
+
+      - name: Collect artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $dll = Get-ChildItem -Path src\RetainingWall\bin -Recurse -Filter CivilRetainingWall.dll |
+            Where-Object { $_.FullName -match 'Release' } |
+            Select-Object -First 1
+          if (-not $dll) { throw "CivilRetainingWall.dll not found under bin" }
+          Copy-Item $dll.FullName dist\CivilRetainingWall.dll -Force
+          Get-Item dist\CivilRetainingWall.dll | Format-List FullName, Length
+
+      - name: Upload DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: CivilRetainingWall
+          path: dist/CivilRetainingWall.dll
+          if-no-files-found: error
