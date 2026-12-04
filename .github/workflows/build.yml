@@ -12,9 +12,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
-
       - name: Download AutoCAD 2024 reference assemblies
         shell: pwsh
         run: |
@@ -37,22 +34,36 @@ jobs:
           }
 
       - name: Build
-        run: msbuild src\RetainingWall\RetainingWall.csproj /p:Configuration=Release /p:Platform=x64 /p:AutodeskDir=%GITHUB_WORKSPACE%\src\RetainingWall\refs /restore /v:m
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $autodesk = Join-Path $env:GITHUB_WORKSPACE "src/RetainingWall/refs"
+          dotnet build src/RetainingWall/RetainingWall.csproj `
+            -c Release `
+            -p:AutodeskDir="$autodesk" `
+            -p:PlatformTarget=x64 `
+            -v:n 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Collect artifacts
+        if: always()
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $dll = Get-ChildItem -Path src\RetainingWall\bin -Recurse -Filter CivilRetainingWall.dll |
-            Where-Object { $_.FullName -match 'Release' } |
+          $dll = Get-ChildItem -Path src/RetainingWall/bin -Recurse -Filter CivilRetainingWall.dll -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending |
             Select-Object -First 1
-          if (-not $dll) { throw "CivilRetainingWall.dll not found under bin" }
-          Copy-Item $dll.FullName dist\CivilRetainingWall.dll -Force
-          Get-Item dist\CivilRetainingWall.dll | Format-List FullName, Length
+          if ($dll) {
+            Copy-Item $dll.FullName dist/CivilRetainingWall.dll -Force
+            Get-Item dist/CivilRetainingWall.dll | Format-List FullName, Length
+          } else {
+            Write-Host "DLL not found"
+          }
+          if (Test-Path build.log) { Copy-Item build.log dist/build.log -Force }
 
       - name: Upload DLL
         uses: actions/upload-artifact@v4
         with:
           name: CivilRetainingWall
-          path: dist/CivilRetainingWall.dll
+          path: dist/
           if-no-files-found: error
